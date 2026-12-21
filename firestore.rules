@@ -1,0 +1,68 @@
+rules_version = '2';
+
+// Bingo da Família — regras de segurança do Firestore.
+//
+// adminKeys/{chave}   criado por você no console; ninguém lê nem escreve pelo app.
+// admins/{uid}        o aparelho do admin se registra aqui provando que conhece a chave.
+// config/game         estado público da rodada (todos leem, só o admin escreve).
+// private/draw        números sorteados: SÓ o admin lê e escreve.
+// players/{uid}       cartela e marcações de cada jogador.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    match /adminKeys/{key} {
+      allow read, write: if false;
+    }
+
+    match /admins/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['key'])
+        && request.resource.data.key is string
+        && exists(/databases/$(database)/documents/adminKeys/$(request.resource.data.key));
+      allow delete: if false;
+    }
+
+    match /config/game {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
+    match /private/{doc} {
+      allow read, write: if isAdmin();
+    }
+
+    match /players/{uid} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 30
+        && request.resource.data.card is list
+        && request.resource.data.card.size() == 25
+        && request.resource.data.marked is list;
+
+      // O jogador só pode mudar as próprias marcações; o resto é com o admin.
+      allow update: if isAdmin()
+        || (signedIn()
+            && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['marked'])
+            && request.resource.data.marked is list
+            && request.resource.data.marked.size() <= 25);
+
+      allow delete: if isAdmin() || (signedIn() && request.auth.uid == uid);
+    }
+  }
+}
