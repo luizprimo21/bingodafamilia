@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CardGrid } from '../components/CardGrid';
-import { modeLabel, WinnerOverlay, winnersText } from '../components/WinnerOverlay';
+import { prizeLabel, WinnerOverlay, winnersText } from '../components/WinnerOverlay';
 import {
   becomeAdmin,
+  checkPlayer,
   confirmWinner,
-  continueAsFull,
+  continueRound,
+  currentWinners,
   drawNumber,
   endRound,
   newGame,
@@ -18,7 +20,7 @@ import {
   type Game,
   type Player,
 } from '../lib/api';
-import { cellStates, checkCard, drawNext, LETTERS, letterFor } from '../lib/bingo';
+import { cellStates, drawNext, LETTERS, letterFor } from '../lib/bingo';
 import { unlockAudio, useWakeLock } from '../lib/device';
 import { ensureUser } from '../lib/firebase';
 import { useWinnerAnnouncement } from '../lib/useWinnerAnnouncement';
@@ -86,9 +88,9 @@ function AdminConsole() {
   }, [game, players, drawn, syncTick]);
 
   const checks = useMemo(() => {
-    const map = new Map<string, ReturnType<typeof checkCard>>();
+    const map = new Map<string, ReturnType<typeof checkPlayer>>();
     if (!game || !drawn) return map;
-    for (const p of players) map.set(p.uid, checkCard(p.card, p.marked, drawn, game.mode));
+    for (const p of players) map.set(p.uid, checkPlayer(game, p, drawn));
     return map;
   }, [players, drawn, game]);
 
@@ -157,7 +159,7 @@ function AdminConsole() {
       ) : (
         <>
           <div className={`mode mode-${game.mode}`}>
-            Rodada {game.round} · Vale <strong>{modeLabel(game.mode)}</strong>
+            Rodada {game.round} · Vale <strong>{prizeLabel(game)}</strong>
           </div>
 
           <section className="draw">
@@ -188,7 +190,7 @@ function AdminConsole() {
 
           {completed.length > 0 && (
             <section className="alert">
-              <div className="alert-title">🔔 Completaram a {modeLabel(game.mode)}</div>
+              <div className="alert-title">🔔 Completaram a {prizeLabel(game)}</div>
               <div className="alert-list">
                 {completed.map((p) => (
                   <button key={p.uid} className="chip chip-alert" onClick={() => setOpenUid(p.uid)}>
@@ -243,7 +245,7 @@ function AdminConsole() {
           drawn={drawn}
           busy={busy}
           onClose={() => setOpenUid(null)}
-          onConfirm={() => run(() => confirmWinner(game, open)).then(() => setOpenUid(null))}
+          onConfirm={() => run(() => confirmWinner(game, open, drawn)).then(() => setOpenUid(null))}
           onRemove={() => {
             if (!confirm(`Remover ${open.name} do jogo?`)) return;
             void run(() => removePlayer(open.uid)).then(() => setOpenUid(null));
@@ -257,18 +259,23 @@ function AdminConsole() {
 }
 
 function WonPanel({ game, busy, run }: { game: Game; busy: boolean; run: (fn: () => Promise<void>) => Promise<void> }) {
-  const current = game.winners.filter((w) => w.mode === game.mode);
+  const current = currentWinners(game);
   return (
     <section className="won-panel">
       <div className="won-title">
-        🎉 {winnersText(current)} {current.length > 1 ? 'ganharam' : 'ganhou'} a {modeLabel(game.mode)}!
+        🎉 {winnersText(current)} {current.length > 1 ? 'ganharam' : 'ganhou'} a {prizeLabel(game)}!
       </div>
       <p className="small">Se outra pessoa também gritou bingo neste número, confira a cartela dela e confirme também.</p>
       <div className="won-actions">
         {game.mode === 'line' && (
-          <button className="btn btn-primary" disabled={busy} onClick={() => run(continueAsFull)}>
-            Continuar valendo CARTELA CHEIA
-          </button>
+          <>
+            <button className="btn btn-primary" disabled={busy} onClick={() => run(() => continueRound(game, 'line'))}>
+              Continuar valendo MAIS UMA LINHA
+            </button>
+            <button className="btn btn-primary" disabled={busy} onClick={() => run(() => continueRound(game, 'full'))}>
+              Continuar valendo CARTELA CHEIA
+            </button>
+          </>
         )}
         <button className="btn btn-light" disabled={busy} onClick={() => run(endRound)}>
           Encerrar rodada
@@ -311,9 +318,9 @@ interface ModalProps {
 
 function PlayerModal({ player, game, drawn, busy, onClose, onConfirm, onRemove }: ModalProps) {
   const states = cellStates(player.card, player.marked, drawn);
-  const check = checkCard(player.card, player.marked, drawn, game.mode);
+  const check = checkPlayer(game, player, drawn);
   const wrong = states.filter((s) => s === 'wrong').length;
-  const alreadyWon = game.winners.some((w) => w.uid === player.uid && w.mode === game.mode);
+  const alreadyWon = currentWinners(game).some((w) => w.uid === player.uid);
   const inRound = game.status !== 'idle' && player.round === game.round;
 
   return (
@@ -336,8 +343,8 @@ function PlayerModal({ player, game, drawn, busy, onClose, onConfirm, onRemove }
             </div>
             <div className={`verdict ${check.complete ? 'verdict-ok' : 'verdict-no'}`}>
               {check.complete
-                ? `✅ Completou a ${modeLabel(game.mode)}`
-                : `❌ Não completou a ${modeLabel(game.mode)}`}
+                ? `✅ Completou a ${prizeLabel(game)}`
+                : `❌ Não completou a ${prizeLabel(game)}`}
               {wrong > 0 && <div className="small">{wrong} número(s) marcado(s) que não saíram</div>}
             </div>
             {alreadyWon ? (

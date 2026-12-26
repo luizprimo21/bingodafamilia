@@ -14,7 +14,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
-import { autoMarks, generateCard, generateUniqueCards, normalizeName, type Card, type Mode } from './bingo';
+import { autoMarks, checkCard, generateCard, generateUniqueCards, normalizeName, type Card, type Mode } from './bingo';
 import { db } from './firebase';
 
 export type Status = 'idle' | 'playing' | 'won';
@@ -23,12 +23,18 @@ export interface Winner {
   uid: string;
   name: string;
   mode: Mode;
+  /** Em qual prêmio da rodada ganhou (1 = primeira linha, 2 = o seguinte…). */
+  prize: number;
+  /** Linhas que a cartela já tinha completas ao ganhar; não valem para a próxima linha. */
+  lines: number[];
 }
 
 export interface Game {
   round: number;
   status: Status;
   mode: Mode;
+  /** Número do prêmio em disputa na rodada; aumenta a cada "continuar". */
+  prize: number;
   winners: Winner[];
   drawCount: number;
 }
@@ -47,7 +53,30 @@ const gameRef = () => doc(db, 'config', 'game');
 const drawRef = () => doc(db, 'private', 'draw');
 const playerRef = (uid: string) => doc(db, 'players', uid);
 
-const EMPTY_GAME: Game = { round: 0, status: 'idle', mode: 'line', winners: [], drawCount: 0 };
+/** Prêmio de dados gravados pela primeira versão do app, que não tinha o campo `prize`. */
+const legacyPrize = (mode: Mode) => (mode === 'full' ? 2 : 1);
+
+function readGame(data: Partial<Game>): Game {
+  const game = { ...EMPTY_GAME, ...data };
+  return {
+    ...game,
+    prize: data.prize ?? legacyPrize(game.mode),
+    winners: game.winners.map((w) => ({ ...w, prize: w.prize ?? legacyPrize(w.mode), lines: w.lines ?? [] })),
+  };
+}
+
+/** Vencedores do prêmio que está (ou acabou de estar) em disputa. */
+export function currentWinners(game: Game): Winner[] {
+  return game.winners.filter((w) => w.prize === game.prize);
+}
+
+/** Confere a cartela para o prêmio atual: quem já ganhou nesta rodada precisa de uma linha nova. */
+export function checkPlayer(game: Game, player: Player, drawn: number[]) {
+  const used = game.winners.filter((w) => w.uid === player.uid && w.prize < game.prize).flatMap((w) => w.lines);
+  return checkCard(player.card, player.marked, drawn, game.mode, used);
+}
+
+const EMPTY_GAME: Game = { round: 0, status: 'idle', mode: 'line', prize: 1, winners: [], drawCount: 0 };
 
 // ---------- Leitura ao vivo ----------
 
@@ -56,7 +85,7 @@ export function useGame(enabled = true): Game | null | undefined {
   const [game, setGame] = useState<Game | null | undefined>(undefined);
   useEffect(() => {
     if (!enabled) return;
-    return onSnapshot(gameRef(), (s) => setGame(s.exists() ? ({ ...EMPTY_GAME, ...s.data() } as Game) : null));
+    return onSnapshot(gameRef(), (s) => setGame(s.exists() ? readGame(s.data()) : null));
   }, [enabled]);
   return game;
 }
@@ -137,7 +166,7 @@ export async function startRound(game: Game, players: Player[]): Promise<void> {
   const batch = writeBatch(db);
   players.forEach((p, i) => batch.update(playerRef(p.uid), { card: cards[i], marked: [], round, needsSync: false }));
   batch.set(drawRef(), { numbers: [] });
-  batch.set(gameRef(), { round, status: 'playing', mode: 'line', winners: [], drawCount: 0 } satisfies Game);
+  batch.set(gameRef(), { round, status: 'playing', mode: 'line', prize: 1, winners: [], drawCount: 0 } satisfies Game);
   await batch.commit();
 }
 
@@ -157,13 +186,20 @@ export async function undoLastNumber(drawn: number[]): Promise<void> {
   await batch.commit();
 }
 
-export async function confirmWinner(game: Game, player: Player): Promise<void> {
-  const winner: Winner = { uid: player.uid, name: player.name, mode: game.mode };
+export async function confirmWinner(game: Game, player: Player, drawn: number[]): Promise<void> {
+  const winner: Winner = {
+    uid: player.uid,
+    name: player.name,
+    mode: game.mode,
+    prize: game.prize,
+    lines: checkPlayer(game, player, drawn).completedLines,
+  };
   await updateDoc(gameRef(), { status: 'won', winners: arrayUnion(winner) });
 }
 
-export async function continueAsFull(): Promise<void> {
-  await updateDoc(gameRef(), { status: 'playing', mode: 'full' });
+/** Segue a rodada com as mesmas cartelas e números, valendo mais uma linha ou a cartela cheia. */
+export async function continueRound(game: Game, mode: Mode): Promise<void> {
+  await updateDoc(gameRef(), { status: 'playing', mode, prize: game.prize + 1 });
 }
 
 export async function endRound(): Promise<void> {

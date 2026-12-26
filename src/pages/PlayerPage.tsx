@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CardGrid } from '../components/CardGrid';
-import { modeLabel, WinnerOverlay, winnersText } from '../components/WinnerOverlay';
+import { prizeLabel, WinnerOverlay, winnersText } from '../components/WinnerOverlay';
 import { joinGame, NameTakenError, setMarked, useGame, usePlayer, type Game, type Player } from '../lib/api';
 import { unlockAudio, useWakeLock } from '../lib/device';
 import { ensureUser } from '../lib/firebase';
@@ -133,10 +133,10 @@ function PlayerBoard({ player, game }: { player: Player; game: Game | null }) {
   if (!game) return null;
   const ready = player.round === game.round && !player.needsSync;
   const roundWinners = game.winners;
-  const lastMode = roundWinners[roundWinners.length - 1]?.mode;
-  const lastWinners = roundWinners.filter((w) => w.mode === lastMode);
-  const wonText = lastMode
-    ? `${winnersText(lastWinners)} ${lastWinners.length > 1 ? 'ganharam' : 'ganhou'} a ${modeLabel(lastMode)}`
+  const last = roundWinners[roundWinners.length - 1];
+  const lastWinners = roundWinners.filter((w) => w.prize === last.prize);
+  const wonText = last
+    ? `${winnersText(lastWinners)} ${lastWinners.length > 1 ? 'ganharam' : 'ganhou'} a ${prizeLabel(last)}`
     : '';
 
   const toggle = (i: number) => {
@@ -167,7 +167,7 @@ function PlayerBoard({ player, game }: { player: Player; game: Game | null }) {
       ) : (
         <>
           <div className={`mode mode-${game.mode}`}>
-            Rodada {game.round} · Vale <strong>{modeLabel(game.mode)}</strong>
+            Rodada {game.round} · Vale <strong>{prizeLabel(game)}</strong>
           </div>
           {game.status === 'won' && (
             <div className="won-banner">

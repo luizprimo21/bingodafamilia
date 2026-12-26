@@ -95,6 +95,27 @@ describe('checkCard', () => {
   });
 });
 
+describe('continuar valendo mais uma linha', () => {
+  it('a linha já premiada não vale de novo, mas uma linha nova vale', () => {
+    const first = checkCard(card, [0, 1, 2, 3, 4], [1, 16, 31, 46, 61], 'line');
+    expect(first.completedLines).toEqual([0]);
+    const again = checkCard(card, [0, 1, 2, 3, 4], [1, 16, 31, 46, 61], 'line', first.completedLines);
+    expect(again.complete).toBe(false);
+    expect(again.winningCells).toEqual([]);
+
+    const drawn = [1, 16, 31, 46, 61, 2, 17, 32, 47, 62];
+    const second = checkCard(card, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], drawn, 'line', first.completedLines);
+    expect(second.complete).toBe(true);
+    expect(second.winningCells.sort((a, b) => a - b)).toEqual([5, 6, 7, 8, 9]);
+  });
+
+  it('linhas premiadas não atrapalham a cartela cheia', () => {
+    const all = card.filter((n) => n !== 0);
+    const idx = card.flatMap((n, i) => (n ? [i] : []));
+    expect(checkCard(card, idx, all, 'full', [0, 1]).complete).toBe(true);
+  });
+});
+
 describe('cellStates', () => {
   it('distingue válido, errado, vazio e livre', () => {
     const s = cellStates(card, [0, 1], [1, 2]);

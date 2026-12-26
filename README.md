@@ -83,7 +83,9 @@ A partir daí, cada alteração enviada ao GitHub é publicada sozinha.
    - 🟢 marcado e sorteado · 🔴 marcado mas não saiu · ⚪ não marcado. A linha vencedora fica com contorno dourado.
    - Número que saiu mas não foi marcado **não conta**.
 6. Toque em **Confirmar vencedor**: todos os celulares comemoram. Se outra pessoa completou no mesmo número, confirme ela também (empate).
-7. Escolha **Continuar valendo CARTELA CHEIA** (mesmas cartelas e mesmos números) ou **Encerrar rodada**.
+7. Depois de cada linha, escolha como seguir:
+   - **Continuar valendo MAIS UMA LINHA** (2ª linha, 3ª linha… quantas vezes quiser) ou **Continuar valendo CARTELA CHEIA**, com as mesmas cartelas e os mesmos números. Quem já ganhou continua jogando, mas precisa completar uma linha **nova**.
+   - **Encerrar rodada**.
 8. **Começar rodada** de novo distribui cartelas novas, e ninguém precisa digitar o nome outra vez.
 
 **Outras funções do admin**

@@ -17,8 +17,8 @@ export function useWinnerAnnouncement(game: Game | null | undefined) {
     if (!prev) return; // primeira leitura
     const prevCount = prev.round === game.round ? prev.count : 0;
     if (game.winners.length > prevCount) {
-      const latestMode = game.winners[game.winners.length - 1].mode;
-      setShown(game.winners.filter((w) => w.mode === latestMode));
+      const latest = game.winners[game.winners.length - 1].prize;
+      setShown(game.winners.filter((w) => w.prize === latest));
       playWinSound();
     } else if (prev.round !== game.round) {
       setShown(null);

@@ -86,19 +86,31 @@ export interface Check {
   complete: boolean;
   /** Índices das células que formam a(s) linha(s) vencedora(s). */
   winningCells: number[];
+  /** Todas as linhas completas da cartela (índices em LINES), inclusive as já premiadas. */
+  completedLines: number[];
 }
 
-/** Confere se a cartela completou, usando só marcações válidas. */
-export function checkCard(card: Card, marked: number[], drawn: number[], mode: Mode): Check {
+/**
+ * Confere se a cartela completou, usando só marcações válidas.
+ * `usedLines`: linhas com que o jogador já ganhou nesta rodada; não valem de novo.
+ */
+export function checkCard(
+  card: Card,
+  marked: number[],
+  drawn: number[],
+  mode: Mode,
+  usedLines: number[] = [],
+): Check {
   const states = cellStates(card, marked, drawn);
   const ok = (i: number) => states[i] === 'valid' || states[i] === 'free';
+  const completedLines = LINES.flatMap((line, i) => (line.every(ok) ? [i] : []));
   if (mode === 'full') {
     const complete = states.every((_, i) => ok(i));
-    return { complete, winningCells: complete ? states.map((_, i) => i) : [] };
+    return { complete, winningCells: complete ? states.map((_, i) => i) : [], completedLines };
   }
   const winning = new Set<number>();
-  for (const line of LINES) if (line.every(ok)) line.forEach((i) => winning.add(i));
-  return { complete: winning.size > 0, winningCells: [...winning] };
+  for (const l of completedLines) if (!usedLines.includes(l)) LINES[l].forEach((i) => winning.add(i));
+  return { complete: winning.size > 0, winningCells: [...winning], completedLines };
 }
 
 /** Índices da cartela cujos números já foram sorteados (para quem entra atrasado). */

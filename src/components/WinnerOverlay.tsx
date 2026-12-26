@@ -1,7 +1,10 @@
 import type { Winner } from '../lib/api';
+import type { Mode } from '../lib/bingo';
 
-export function modeLabel(mode: 'line' | 'full'): string {
-  return mode === 'line' ? 'LINHA' : 'CARTELA CHEIA';
+/** Nome do prêmio: "LINHA", "2ª LINHA", "3ª LINHA"… ou "CARTELA CHEIA". */
+export function prizeLabel({ mode, prize }: { mode: Mode; prize: number }): string {
+  if (mode === 'full') return 'CARTELA CHEIA';
+  return prize > 1 ? `${prize}ª LINHA` : 'LINHA';
 }
 
 export function winnersText(winners: Winner[]): string {
@@ -17,7 +20,6 @@ interface Props {
 }
 
 export function WinnerOverlay({ winners, myUid, onClose }: Props) {
-  const mode = winners[0]?.mode ?? 'line';
   const iWon = winners.some((w) => w.uid === myUid);
   const plural = winners.length > 1;
   return (
@@ -31,7 +33,7 @@ export function WinnerOverlay({ winners, myUid, onClose }: Props) {
         <div className="overlay-emoji">🎉</div>
         <div className="overlay-title">{iWon ? 'Você ganhou!' : 'BINGO!'}</div>
         <div className="overlay-text">
-          <strong>{winnersText(winners)}</strong> {plural ? 'ganharam' : 'ganhou'} a {modeLabel(mode)}!
+          <strong>{winnersText(winners)}</strong> {plural ? 'ganharam' : 'ganhou'} a {winners[0] && prizeLabel(winners[0])}!
         </div>
         <button className="btn btn-light" onClick={onClose}>
           Fechar
